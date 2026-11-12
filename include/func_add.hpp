@@ -30,7 +30,7 @@ inline void macro_lift() {
             } else if (level == 3) {
                 liftTarget = 73000;
             } else if (level == 4) {
-                liftTarget = 96000;
+                liftTarget = 98000;
             }
             
             liftError = liftTarget - lift_rotation.get_position();
