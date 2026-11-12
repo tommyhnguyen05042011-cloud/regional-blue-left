@@ -71,10 +71,8 @@ void opcontrol() {
 
 		// intake control
 		if (master.get_digital(E_CONTROLLER_DIGITAL_L1)) {
-			if (flipperState) {
-			} else {
-				intake.move(127);
-			}
+			flipperState = false;
+			intake.move(127);
 		} else if (master.get_digital(E_CONTROLLER_DIGITAL_L2)) {
 			intake.move(-127);
 		} else {
@@ -86,7 +84,7 @@ void opcontrol() {
 																	then set to retracted position*/
 			flipperState = false;
 		} else {
-			if (master.get_digital(E_CONTROLLER_DIGITAL_A)) { // else can be changed freely
+			if (master.get_digital_new_press(E_CONTROLLER_DIGITAL_A)) { // else can be changed freely
 				flipperState = !flipperState;
 			}
 		}
