@@ -1,48 +1,46 @@
+#include "RclTracking.hpp"
 #include "lemlib/api.hpp" // IWYU pragma: keep
 #include "lemlib/chassis/chassis.hpp"
+#include "lemlib/pose.hpp"
 #include "pros/misc.h"
-#include "func_add.hpp"
 #include <csignal>
 #include <cstdio>
 #include "main.h"
 #include "pros/llemu.hpp"
 #include "pros/motors.h"
 #include "pros/rtos.hpp"
+#include "lemlib/chassis/chassis.hpp"
+#include "pros/motor_group.hpp"
+#include "pros/rotation.hpp"
+#include "func_add.hpp"
 
 using namespace pros;
 using namespace lemlib;
 
+RclTracking RclMain(&chassis);
+
 void initialize() {
 	lcd::initialize();
-	loading = true;
-	// rotation reset
-	lift_rotation.reset_position();
 
+	// rotation reset
+	lift_rotation.set_position(0);
 	lift.set_brake_mode(E_MOTOR_BRAKE_HOLD);
 
 	//chassis initilize
 	chassis.calibrate();
-	chassis.setPose(-58.8, -15.75, 310, false);
+	chassis.setPose(-60.9, 0, 270, false);
+	RclMain.setRclPose(Pose(-60.9, 0, 270));
+	chassis.setBrakeMode(E_MOTOR_BRAKE_HOLD);
+	RclMain.startTracking();
+
+	Task macro_toggle_task(macro_toggleIntake);
 
 	Task([&] {
 		while (true) {
-			lcd::print(0, "X: %.3f", chassis.getPose().x);
-            lcd::print(1, "Y: %.3f", chassis.getPose().y);
-            lcd::print(2, "Theta: %.3f", chassis.getPose().theta);
-
-			if (manual) {
-				lcd::print(3, "Manual");
-			} else {
-				lcd::print(3, "Macro");
-			}
-
-			lcd::print(4, "Lift Level: %d", level);
-			lcd::print(5, "Lift Rotation: %d", lift_rotation.get_position());
-
-			lcd::print(6, "Left Drive Temp: %d", left_motor_group.get_temperature());
-			lcd::print(7, "Right Drive Temp: %d", right_motor_group.get_temperature());
-
-			delay(200);
+			lcd::print(0, "X: %.1f | Y: %.1f | Theta: %.1f",
+					   RclMain.getRclPose().x, RclMain.getRclPose().y, fmod(RclMain.getRclPose().theta, 360.0));
+			lcd::print(1, "Lift Position: %d", lift_rotation.get_position());
+			delay(100);
     	}
     });
 }
@@ -52,13 +50,82 @@ void disabled() {}
 void competition_initialize() {}
 
 void autonomous() {
-	// start macro tasks
-	Task auto_lift_task(lift_auto);
+	Task auto_lift_task(lift_auto); // start macro tasks
+	liftTarget = 24000;
+	toggleRed = true; // set toggle to red
+	claw.move(127);
+	delay(750); // wait for toggle to turn red
+
+	// preload -> goal #1
+	chassis.moveToPoint(-50, 0, 600, {.forwards = false, .maxSpeed = 80});
+	chassis.turnToPoint(-47, -20, 500, {.forwards = false, .maxSpeed = 70});
+	RclMain.updateBotPose(&left_rcl);
+	RclMain.updateBotPose(&front_rcl);
+	chassis.moveToPoint(-47, -17.5, 1100, {.forwards = false, .maxSpeed = 80});
+	chassis.waitUntilDone();
+	RclMain.setRclPose(Pose(-47, -16));
+	RclMain.updateBotPose(&left_rcl);
+	delay(300);
+	liftTarget = -5000;
+	delay(400);
+	claw.move(-127);
+	delay(200);
+	chassis.cancelMotion();
+	chassis.moveToPoint(-47, 0, 700, {.maxSpeed = 100});
+	chassis.waitUntilDone();
+	RclMain.updateBotPose(&left_rcl);
+
+	// stack #1 -> goal #1
+	chassis.turnToPoint(-26, -22.5, 300, {.forwards = false});
+	claw.move(127);
+	chassis.moveToPoint(-26, -22.5, 500, {.forwards = false, .maxSpeed = 70});
+	chassis.moveToPoint(-26, -22.5, 2000, {.forwards = false, .maxSpeed = 30});
+	RclMain.updateBotPose(&left_rcl);
+	chassis.waitUntilDone();
+	RclMain.updateBotPose(&front_rcl);
+	RclMain.updateBotPose(&left_rcl);
+	delay(400);
+	liftTarget = 38000;
+	chassis.moveToPoint(-21.5, -26.5, 500, {.forwards = false});
+	chassis.turnToHeading(90, 1000, {.maxSpeed = 50});
+	chassis.moveToPose(-42.5, -26.5, 90, 1500, {.forwards = false});
+	chassis.waitUntilDone();
+	liftTarget = 21000;
+	delay(500);
+	RclMain.setRclPose(Pose(-39.5, -23.5));
+	RclMain.updateBotPose(&right_rcl);
+	claw.move(-127);
+	delay(500);
+
+	// stack #2 -> goal #1
+	chassis.moveToPoint(-23.5, -23.5, 800);
+	chassis.turnToPoint(-45, -44.5, 800, {.forwards = false});
+	liftTarget = -5000;
+	chassis.moveToPoint(-45, -44.5, 500, {.forwards = false, .maxSpeed = 70});
+	chassis.moveToPoint(-45, -44.5, 1700, {.forwards = false, .maxSpeed = 30});
+	claw.move(127);
+	chassis.waitUntilDone();
+	RclMain.updateBotPose(&left_rcl);
+	RclMain.updateBotPose(&right_rcl);
+	delay(800);
+	liftTarget = 70000;
+	delay(500);
+	chassis.moveToPoint(-49, -47.5, 800, {.forwards = false});
+	chassis.turnToHeading(180, 1000, {.maxSpeed = 40});
+	chassis.moveToPoint(-50, -25, 1200, {.forwards = false, .maxSpeed = 60});
+	chassis.waitUntilDone();
+	delay(300);
+	liftTarget = 45000;
+	delay(500);
+	claw.move(-127);
+	RclMain.setRclPose(Pose(-47, -31));
+	RclMain.updateBotPose(&right_rcl);
+	RclMain.updateBotPose(&front_rcl);
+	delay(500);
 }
 
 void opcontrol() {
 	Task macro_lift_task(macro_lift);
-	// Task macro_toggle_task(macro_toggle);
 	manual = false;
 
 	while (true) {
@@ -68,16 +135,6 @@ void opcontrol() {
 
         // move the robot
         chassis.arcade(leftY, rightX, false, 0.5);
-
-		// intake control
-		if (master.get_digital(E_CONTROLLER_DIGITAL_L1)) {
-			flipperState = false;
-			intake.move(127);
-		} else if (master.get_digital(E_CONTROLLER_DIGITAL_L2)) {
-			intake.move(-127);
-		} else {
-			intake.move(0);
-		}
 
 		// flipper control
 		if (lift_rotation.get_position() < 20000 || level == 0) { /*if lift is lower than a certain height/level
@@ -102,7 +159,7 @@ void opcontrol() {
 			manual = !manual;
 		}
 
-		// what to do if manual or not
+		// lift level control
 		if (manual) {
 			if (master.get_digital(E_CONTROLLER_DIGITAL_Y)) {
 				lift.move(127);
@@ -114,29 +171,14 @@ void opcontrol() {
 			}
 		} else {
 			if (master.get_digital_new_press(E_CONTROLLER_DIGITAL_Y)) {
-				scoring = false;
 				if (level < 4) {
 					level++;
 				}
 			} else if (master.get_digital_new_press(E_CONTROLLER_DIGITAL_RIGHT)) {
-				scoring = false;
 				if (level > 0) {
 					level--;
 				}
 			}
-		}
-
-		// arm control at lv0
-		if (level == 0) {
-			if (master.get_digital_new_press(E_CONTROLLER_DIGITAL_LEFT)) {
-				loading = !loading;
-			}
-		}
-
-		//reseting lift
-		if (master.get_digital(E_CONTROLLER_DIGITAL_UP)) {
-			scoring = false;
-			level = 0;
 		}
 
 		delay(20);
