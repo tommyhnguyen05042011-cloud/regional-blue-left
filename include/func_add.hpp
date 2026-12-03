@@ -10,7 +10,7 @@ inline bool manual = false; /* state of control, manual or macroed.
 inline bool flipperState = false;
 inline int liftTarget;
 inline int liftError;
-inline float liftkP = 0.02;
+inline float liftkP = 0.025;
 inline bool toggleRed = true;
 
 inline void macro_lift() {
@@ -27,13 +27,13 @@ inline void macro_lift() {
             } else if (level == 4) {
                 liftTarget = 113000;
             }
-            
             liftError = liftTarget - lift_rotation.get_position();
-            if ((liftTarget - lift_rotation.get_position()) < -80) { // capping negative power to -80 volts
-                lift.move(-80);
+            if ((liftError * liftkP) < -90) { // capping negative power to -80 volts
+                lift.move(-90);
             } else {
                 lift.move(liftError * liftkP);
             }
+            
         }
 		pros::delay(20);
 	}
